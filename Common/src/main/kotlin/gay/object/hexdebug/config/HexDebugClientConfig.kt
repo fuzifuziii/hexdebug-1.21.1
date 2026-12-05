@@ -35,6 +35,23 @@ object HexDebugClientConfig {
         AutoConfig.getGuiRegistry(GlobalConfig::class.java).apply {
             val entryBuilder = ConfigEntryBuilder.create()
 
+            registerTypeProvider(
+                { i18n, field, config, defaults, _ ->
+                    entryBuilder.startEnumSelector(
+                        i18n.asTranslatedComponent,
+                        DebuggerDisplayMode::class.java,
+                        getUnsafely(field, config, DebuggerDisplayMode.ENABLED),
+                    )
+                        .setEnumNameProvider { "$i18n.values.${it.name.lowercase()}".asTranslatedComponent }
+                        .setDefaultValue { getUnsafely(field, defaults, DebuggerDisplayMode.ENABLED) }
+                        .setSaveConsumer { setUnsafely(field, config, it) }
+                        .setTooltip("$i18n.@Tooltip".asTranslatedComponent)
+                        .build()
+                        .toList()
+                },
+                DebuggerDisplayMode::class.java,
+            )
+
             // ModifierKeyCode
             registerTypeProvider(
                 { i18n, field, config, defaults, _ ->

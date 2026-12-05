@@ -23,9 +23,11 @@ import gay.`object`.hexdebug.core.api.debugging.StopReason
 import gay.`object`.hexdebug.core.api.debugging.env.DebugEnvironment
 import gay.`object`.hexdebug.debugger.allocators.VariablesAllocator
 import gay.`object`.hexdebug.impl.IDebugEnvAccessor
+import gay.`object`.hexdebug.utils.HexDebugLanguage
 import gay.`object`.hexdebug.utils.ceilToPow
 import gay.`object`.hexdebug.utils.displayWithPatternName
 import gay.`object`.hexdebug.utils.toHexpatternSource
+import gay.`object`.hexdebug.utils.typeName
 import org.eclipse.lsp4j.debug.*
 import java.util.*
 import kotlin.math.min
@@ -133,7 +135,10 @@ class HexDebugger(
     fun getNextIotaToEvaluate(): Pair<String, Int>? {
         val continuation = nextContinuation as? NotDone ?: return null
         val (iota, meta) = getFirstIotaMetadata(continuation) ?: return null
-        return iotaToString(iota, isSource = false) to (meta?.lineIndex ?: -1)
+        val display = iota.displayWithPatternName(env ?: return null)
+        val language = HexDebugLanguage.forLocale(debugEnv.caster.language)
+        val name = if (language == HexDebugLanguage.RUSSIAN) language.render(display) else display.string
+        return name to (meta?.lineIndex ?: -1)
     }
 
     fun getStackFrames(): Sequence<StackFrame> {
@@ -143,12 +148,13 @@ class HexDebugger(
             listOf(
                 StackFrame().apply {
                     id = frameId++
-                    name = "[$id] ${continuation.frame.name}"
+                    name = "[$id] ${continuation.frame.displayName()}"
                     setSourceAndPosition(initArgs, getFirstIotaMetadata(continuation)?.second)
                 }
             ) + virtualFrames[continuation]?.map {
                 it.apply {
                     id = virtualFrameId++
+                    name = sharedState.text("frame.finish_eval")
                     presentationHint = StackFramePresentationHint.SUBTLE
                 }
             }.orEmpty()
@@ -158,24 +164,24 @@ class HexDebugger(
     fun getScopes(frameId: Int): List<Scope> {
         val scopes = mutableListOf(
             Scope().apply {
-                name = "Data"
+                name = variableName("data")
                 variablesReference = image.run {
                     variablesAllocator.add(
-                        toVariable("Stack", stack.asReversed()),
-                        toVariable("Ravenmind", getRavenmind()),
+                        toVariable(variableName("stack"), stack.asReversed()),
+                        toVariable(variableName("ravenmind"), getRavenmind()),
                     )
                 }
             },
             Scope().apply {
-                name = "State"
+                name = variableName("state")
                 variablesReference = image.run {
                     val variables = mutableListOf(
-                        toVariable("OpsConsumed", opsConsumed.toString()),
-                        toVariable("EscapeNext", escapeNext.toString()),
-                        toVariable("ParenCount", parenCount.toString()),
+                        toVariable(variableName("ops_consumed"), opsConsumed.toString()),
+                        toVariable(variableName("escape_next"), escapeNext.toString()),
+                        toVariable(variableName("paren_count"), parenCount.toString()),
                     )
                     if (parenCount > 0) {
-                        variables += toVariable("Parenthesized", parenthesized.map { it.iota })
+                        variables += toVariable(variableName("parenthesized"), parenthesized.map { it.iota })
                     }
                     variablesAllocator.add(variables)
                 }
@@ -186,7 +192,7 @@ class HexDebugger(
         getContinuation(frameId)?.also { continuation ->
             getFrameVariables(continuation)?.also {
                 scopes += Scope().apply {
-                    name = "Frame"
+                    name = variableName("frame")
                     variablesReference = variablesAllocator.add(it)
                 }
             }
@@ -197,24 +203,34 @@ class HexDebugger(
 
     fun getVariables(reference: Int) = variablesAllocator.getOrEmpty(reference)
 
+    private fun variableName(key: String) = sharedState.text("variable.$key")
+
+    private fun ContinuationFrame?.displayName() = when (this) {
+        is FrameEvaluate -> sharedState.text("frame.evaluate")
+        is FrameFinishEval -> sharedState.text("frame.finish_eval")
+        is FrameForEach -> sharedState.text("frame.foreach")
+        is FrameBreakpoint -> sharedState.text("frame.breakpoint")
+        else -> this?.let { it::class.simpleName } ?: sharedState.text("frame.unknown")
+    }
+
     private fun getContinuationVariable(
         continuation: SpellContinuation,
         variableName: String = "",
     ): Variable = Variable().apply {
         name = variableName
         when (continuation) {
-            is Done -> value = "Done"
+            is Done -> value = variableName("done")
             is NotDone -> {
-                value = "NotDone"
+                value = variableName("not_done")
                 variablesReference = variablesAllocator.add(
                     Variable().apply {
-                        name = "Frame"
-                        value = continuation.frame.name
+                        name = variableName("frame")
+                        value = continuation.frame.displayName()
                         getFrameVariables(continuation)?.let {
                             variablesReference = variablesAllocator.add(it)
                         }
                     },
-                    getContinuationVariable(continuation.next, "Next"),
+                    getContinuationVariable(continuation.next, variableName("next")),
                 )
             }
         }
@@ -224,25 +240,25 @@ class HexDebugger(
         val sourceLine = getFirstIotaMetadata(continuation)?.toString() ?: ""
         return when (val frame = continuation.frame) {
             is FrameEvaluate -> sequenceOf(
-                toVariable("Code", frame.list, sourceLine),
-                toVariable("IsMetacasting", frame.isMetacasting.toString()),
+                toVariable(variableName("code"), frame.list, sourceLine),
+                toVariable(variableName("metacasting"), frame.isMetacasting.toString()),
             )
 
             is FrameForEach -> sequenceOf(
-                toVariable("Code", frame.code, sourceLine),
-                toVariable("Data", frame.data),
-                toVariable("ContextStack", frame.contextStack),
-                toVariable("StashedStack", frame.stashedStack),
-                toVariable("Result", frame.acc),
+                toVariable(variableName("code"), frame.code, sourceLine),
+                toVariable(variableName("data"), frame.data),
+                toVariable(variableName("context_stack"), frame.contextStack),
+                toVariable(variableName("stashed_stack"), frame.stashedStack),
+                toVariable(variableName("result"), frame.acc),
             )
 
             is FrameBreakpoint -> sequenceOf(
-                toVariable("StopBefore", frame.stopBefore.toString()),
-                toVariable("IsFatal", frame.isFatal.toString()),
+                toVariable(variableName("stop_before"), frame.stopBefore.toString()),
+                toVariable(variableName("fatal"), frame.isFatal.toString()),
             )
 
             else -> if (sourceLine.isNotEmpty()) sequenceOf(
-                toVariable("Code", sourceLine),
+                toVariable(variableName("code"), sourceLine),
             ) else null
         }
     }
@@ -257,7 +273,13 @@ class HexDebugger(
 
     private fun toVariable(variableName: String, iota: Iota): Variable = Variable().apply {
         name = variableName
-        type = iota::class.simpleName
+        val language = sharedState.language
+        type = if (language == HexDebugLanguage.RUSSIAN) {
+            language.render(iota.type.typeName()).takeUnless { it.startsWith("hexcasting.iota.") }
+                ?: iota::class.simpleName
+        } else {
+            iota::class.simpleName
+        }
         when (iota) {
             is ListIota -> {
                 value = "(${iota.list.count()}) ${iotaToString(iota)}"
@@ -586,7 +608,6 @@ class HexDebugger(
                     if (invokeMeta != null && invokeMeta != nextInvokeMeta) {
                         virtualFrames.getOrPut(continuation.next) { mutableListOf() }.add(
                             StackFrame().apply {
-                                name = "FrameFinishEval"
                                 setSourceAndPosition(initArgs, invokeMeta)
                             }
                         )
@@ -771,7 +792,7 @@ class HexDebugger(
         return if (isSource) {
             iota.toHexpatternSource(env)
         } else {
-            iota.displayWithPatternName(env).string
+            sharedState.language.render(iota.displayWithPatternName(env))
         }
     }
 
@@ -786,8 +807,6 @@ class HexDebugger(
 val SpellContinuation.frame get() = (this as? NotDone)?.frame
 
 val SpellContinuation.next get() = (this as? NotDone)?.next
-
-val ContinuationFrame.name get() = this::class.simpleName ?: "Unknown"
 
 enum class RequestStepType {
     OVER,

@@ -69,7 +69,7 @@ class HexDebugCoreAPIImpl : HexDebugCoreAPI {
             OutputCategory.STDERR -> OutputEventArgumentsCategory.STDERR
             OutputCategory.TELEMETRY -> OutputEventArgumentsCategory.TELEMETRY
         }
-        DebugAdapterManager[caster]?.print(sessionId, message.string + "\n", categoryStr, withSource)
+        DebugAdapterManager[caster]?.print(sessionId, message, categoryStr, withSource)
     }
 
     override fun registerSlateDebugIotasResolver(resolver: SlateDebugIotasResolver) {

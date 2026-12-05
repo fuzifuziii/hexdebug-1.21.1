@@ -44,7 +44,7 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
     private var lastDebugger: HexDebugger? = null // for resolving sources after exit
     private val debuggers = mutableMapOf<Int, HexDebugger>()
     private val threadIds = mutableMapOf<UUID, Int>()
-    private val state = SharedDebugState()
+    private val state = SharedDebugState { player.language }
 
     val launcher: IHexDebugLauncher by lazy {
         DebugProxyServerLauncher.createLauncher(this, ::messageWrapper, ::exceptionHandler)
@@ -95,7 +95,7 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
 
     fun createDebugThread(debugEnv: DebugEnvironment, maybeThreadId: Int?) {
         if (debugEnv.sessionId in threadIds) {
-            throw IllegalDebugSessionException("Debug session already in use")
+            throw IllegalDebugSessionException(state.text("error.session_in_use"))
         }
 
         val threadId = resolveThreadId(maybeThreadId)
@@ -118,15 +118,15 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
     private fun resolveThreadId(threadId: Int?): Int {
         if (threadId == null) {
             return getFreeThreadId()
-                ?: throw IllegalDebugThreadException("All debug threads are already in use")
+                ?: throw IllegalDebugThreadException(state.text("error.no_free_threads"))
         }
 
         if (threadId !in (0 until maxThreads)) {
-            throw IllegalDebugThreadException("Debug thread ID out of range: $threadId")
+            throw IllegalDebugThreadException(state.text("error.invalid_thread", threadId))
         }
 
         if (isDebugging(threadId)) {
-            throw IllegalDebugThreadException("Debug thread already in use: $threadId")
+            throw IllegalDebugThreadException(state.text("error.thread_in_use", threadId))
         }
 
         return threadId
@@ -139,10 +139,10 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
         image: CastingImage?,
     ) {
         val debugger = debugger(debugEnv.sessionId)
-            ?: throw IllegalDebugSessionException("Debug session not found")
+            ?: throw IllegalDebugSessionException(state.text("error.no_session"))
 
         val result = debugger.startExecuting(env, iotas, image)
-            ?: throw IllegalDebugSessionException("Debug session is already executing something")
+            ?: throw IllegalDebugSessionException(state.text("error.already_executing"))
 
         lastDebugger = debugger
         handleDebuggerStep(debugger.threadId, result, wasPaused = false)
@@ -171,14 +171,14 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
 
     fun print(
         sessionId: UUID,
-        value: String,
+        value: Component,
         category: String = OutputEventArgumentsCategory.STDOUT,
         withSource: Boolean = true,
     ) {
         val debugger = debugger(sessionId) ?: return
         remoteProxy.output(OutputEventArguments().also {
             it.category = category
-            it.output = value
+            it.output = state.language.render(value) + "\n"
             if (withSource) {
                 it.setSourceAndPosition(state.initArgs, debugger.lastEvaluatedMetadata)
             }
@@ -299,7 +299,7 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
     private fun invalidateBreakpoints(n: Int) = Array(n) {
         Breakpoint().apply {
             isVerified = false
-            message = "Invalid"
+            message = state.text("breakpoint.invalid")
             reason = BreakpointNotVerifiedReason.FAILED
         }
     }
@@ -327,15 +327,16 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
             exceptionBreakpointFilters = ExceptionBreakpointType.entries.map {
                 ExceptionBreakpointsFilter().apply {
                     filter = it.name
-                    label = it.label
+                    label = state.text("breakpoint.${it.name.lowercase()}")
                     default_ = it.isDefault
                 }
             }.toTypedArray()
             breakpointModes = SourceBreakpointMode.entries.map {
                 BreakpointMode().apply {
                     mode = it.name
-                    label = it.label
-                    description = it.description
+                    val key = "breakpoint.${it.name.lowercase()}"
+                    label = state.text(key)
+                    description = state.text("$key.description")
                     appliesTo = arrayOf(BreakpointModeApplicability.SOURCE)
                 }
             }.toTypedArray()
@@ -553,7 +554,7 @@ class DebugAdapter(val player: ServerPlayer) : IDebugProtocolServer {
                 .map { (threadId, debugger) ->
                     Thread().apply {
                         id = threadId
-                        name = "Thread $threadId (${debugger.debugEnv.name.string})"
+                        name = state.text("thread", threadId, debugger.debugEnv.name)
                     }
                 }
                 .sortedBy { it.id }

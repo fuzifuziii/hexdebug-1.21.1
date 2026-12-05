@@ -147,13 +147,15 @@ fun IotaType<*>.typeName(): Component {
 
 @JvmOverloads
 fun Iota.toHexpatternSource(env: CastingEnvironment, wrapEmbedded: Boolean = true): String {
+    // The editor recognizes canonical names, not the player's localized labels.
+    val sourceLanguage = HexDebugLanguage.ENGLISH
     val iotaText = when (this) {
         is PatternIota -> {
             // don't wrap known patterns in angled brackets
             when (pattern.signature) {
                 INTROSPECTION.signature -> "{"
                 RETROSPECTION.signature -> "}"
-                else -> pattern.getI18nOrNull(env)?.string
+                else -> pattern.getI18nOrNull(env)?.let(sourceLanguage::render)
             }?.let { return it }
             // but do wrap unknown ones
             pattern.simpleString()
@@ -161,12 +163,12 @@ fun Iota.toHexpatternSource(env: CastingEnvironment, wrapEmbedded: Boolean = tru
         is ListIota -> list.joinToString(separator = ", ", prefix = "[", postfix = "]") {
             when (it) {
                 // don't use { and } for intro/retro in an embedded list
-                is PatternIota -> it.pattern.getI18nOrNull(env)?.string ?: it.pattern.simpleString()
+                is PatternIota -> it.pattern.getI18nOrNull(env)?.let(sourceLanguage::render) ?: it.pattern.simpleString()
                 else -> it.toHexpatternSource(env, wrapEmbedded = false)
             }
         }
         is GarbageIota -> "Garbage"
-        else -> display().string
+        else -> sourceLanguage.render(display())
     }
     if (wrapEmbedded) {
         return "<$iotaText>"
