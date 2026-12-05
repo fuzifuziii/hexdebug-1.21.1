@@ -6,7 +6,8 @@ import gay.`object`.hexdebug.splicing.SplicingTableClientView
 import gay.`object`.hexdebug.splicing.readSelection
 import gay.`object`.hexdebug.splicing.writeSelection
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.network.FriendlyByteBuf
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.chat.ComponentSerialization
 
 /** The result of running a splicing table action on the server. */
 data class MsgSplicingTableNewDataS2C(
@@ -15,16 +16,16 @@ data class MsgSplicingTableNewDataS2C(
     val selection: Selection?,
     val viewStartIndex: Int,
 ) : HexDebugMessageS2C {
-    companion object : HexDebugMessageCompanion<MsgSplicingTableNewDataS2C> {
-        override val type = MsgSplicingTableNewDataS2C::class.java
+    override fun type() = Companion.type
 
-        override fun decode(buf: FriendlyByteBuf) = MsgSplicingTableNewDataS2C(
+    companion object : HexDebugMessageCompanion<MsgSplicingTableNewDataS2C>("splicing_table/data") {
+        override fun decode(buf: RegistryFriendlyByteBuf) = MsgSplicingTableNewDataS2C(
             data = SplicingTableClientView(
                 list = buf.readNullable {
                     buf.readList {
                         SplicingTableIotaClientView(
                             buf.readNbt() ?: CompoundTag(),
-                            buf.readComponent(),
+                            ComponentSerialization.STREAM_CODEC.decode(buf),
                             buf.readUtf(),
                             buf.readInt(),
                             buf.readInt(),
@@ -43,12 +44,12 @@ data class MsgSplicingTableNewDataS2C(
             viewStartIndex = buf.readInt(),
         )
 
-        override fun MsgSplicingTableNewDataS2C.encode(buf: FriendlyByteBuf) {
+        override fun MsgSplicingTableNewDataS2C.encode(buf: RegistryFriendlyByteBuf) {
             data.apply {
                 buf.writeNullable(list) { _, list ->
                     buf.writeCollection(list) { _, it ->
                         buf.writeNbt(it.tag)
-                        buf.writeComponent(it.display)
+                        ComponentSerialization.STREAM_CODEC.encode(buf, it.display)
                         buf.writeUtf(it.hexpatternSource)
                         buf.writeInt(it.index)
                         buf.writeInt(it.depth)

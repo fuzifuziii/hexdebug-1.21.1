@@ -10,7 +10,6 @@ import gay.`object`.hexdebug.config.ConfigModifierKey
 import gay.`object`.hexdebug.config.HexDebugClientConfig
 import gay.`object`.hexdebug.config.HexDebugServerConfig
 import gay.`object`.hexdebug.gui.splicing.widgets.*
-import gay.`object`.hexdebug.sendHexicalKeyEvent
 import gay.`object`.hexdebug.splicing.IOTA_BUTTONS
 import gay.`object`.hexdebug.splicing.Selection
 import gay.`object`.hexdebug.splicing.SplicingTableAction
@@ -409,12 +408,12 @@ class SplicingTableScreen(
 
                 override fun testVisible() = data.isEnlightened
 
-                override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+                override fun prepareRender() {
                     active = canCastIgnoringCooldown && castingCooldown <= 0
-                    super.render(guiGraphics, mouseX, mouseY, partialTick)
+                    super.prepareRender()
                 }
 
-                override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+                override fun renderButton(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
                     if (castingCooldown > 0) {
                         val (uOffset, vOffset) = when {
                             canCastIgnoringCooldown -> Pair(uOffset, vOffset)
@@ -422,14 +421,14 @@ class SplicingTableScreen(
                         }
                         blitSprite(guiGraphics, x, y, uOffset, vOffset, width, height)
 
-                        val cooldownPercent = ((castingCooldown - minecraft!!.frameTime) / maxCastingCooldown.toFloat()).coerceIn(0f, 1f)
+                        val cooldownPercent = ((castingCooldown - partialTick) / maxCastingCooldown.toFloat()).coerceIn(0f, 1f)
                         if (cooldownPercent > 0f) {
                             val minY = y + floor(height * (1f - cooldownPercent)).toInt()
                             val maxY = minY + ceil(height * cooldownPercent).toInt()
                             guiGraphics.fill(RenderType.guiOverlay(), x, minY, x + width, maxY, Int.MAX_VALUE)
                         }
                     } else {
-                        super.renderWidget(guiGraphics, mouseX, mouseY, partialTick)
+                        super.renderButton(guiGraphics, mouseX, mouseY, partialTick)
                     }
                 }
             }
@@ -546,10 +545,6 @@ class SplicingTableScreen(
         val keybinds = HexDebugClientConfig.config.splicingTableKeybinds
 
         if (keybinds.enabled) {
-            if (keybinds.sendHexicalTelepathy) {
-                sendHexicalKeyEvent(minecraft!!, keyCode, scanCode, isPressed = true)
-            }
-
             // AbstractContainerScreen.keyPressed always returns true, so check our keys first
             if (keyPressedInner(keyCode, scanCode)) return true
 
@@ -595,17 +590,10 @@ class SplicingTableScreen(
         minecraft!!.soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f))
     }
 
-    override fun keyReleased(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
-        val keybinds = HexDebugClientConfig.config.splicingTableKeybinds
-        if (keybinds.enabled && keybinds.sendHexicalTelepathy) {
-            sendHexicalKeyEvent(minecraft!!, keyCode, scanCode, isPressed = false)
-        }
-        return super.keyReleased(keyCode, scanCode, modifiers)
-    }
-
     // TODO: limit scroll to certain regions? (let's see if anyone complains first)
-    override fun mouseScrolled(mouseX: Double, mouseY: Double, delta: Double): Boolean {
-        if (super.mouseScrolled(mouseX, mouseY, delta)) return true
+    override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontal: Double, delta: Double): Boolean {
+        if (super.mouseScrolled(mouseX, mouseY, horizontal, delta)) return true
+        if (delta == 0.0) return false
 
         val adjustedDelta = if (HexDebugClientConfig.config.splicingTable.invertScrollDirection) {
             delta * -1
@@ -722,7 +710,7 @@ class SplicingTableScreen(
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        renderBackground(guiGraphics)
+        children().filterIsInstance<SplicingTableButton>().forEach { it.prepareRender() }
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         renderTooltip(guiGraphics, mouseX, mouseY)
     }
@@ -967,10 +955,10 @@ class SplicingTableScreen(
 
         override fun testVisible() = isEdgeInRange(index)
 
-        override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        override fun renderButton(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
             if (isHovered || index == (selection as? Selection.Edge)?.index) {
                 RenderSystem.enableBlend()
-                super.renderWidget(guiGraphics, mouseX, mouseY, partialTick)
+                super.renderButton(guiGraphics, mouseX, mouseY, partialTick)
                 RenderSystem.disableBlend()
             }
         }

@@ -3,8 +3,6 @@ package gay.`object`.hexdebug.networking.handler
 import at.petrak.hexcasting.api.casting.eval.ExecutionClientView
 import at.petrak.hexcasting.client.gui.GuiSpellcasting
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
-import at.petrak.hexcasting.common.msgs.MsgNewSpellPatternS2C
-import dev.architectury.networking.NetworkManager.PacketContext
 import gay.`object`.hexdebug.adapter.proxy.DebugProxyClient
 import gay.`object`.hexdebug.config.DebuggerDisplayMode
 import gay.`object`.hexdebug.config.HexDebugClientConfig
@@ -20,8 +18,9 @@ import gay.`object`.hexdebug.items.base.getThreadId
 import gay.`object`.hexdebug.networking.msg.*
 import net.minecraft.client.Minecraft
 import net.minecraft.network.chat.Component
+import net.minecraft.world.entity.player.Player
 
-fun HexDebugMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
+fun HexDebugMessageS2C.applyOnClient(player: Player) {
     when (this) {
         is MsgDebugAdapterProxy -> {
             DebugProxyClient.instance?.consume(content)
@@ -43,11 +42,10 @@ fun HexDebugMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
         is MsgEvaluatorClientInfoS2C -> {
             (Minecraft.getInstance().screen as? GuiSpellcasting)?.let { screen ->
                 // only apply the message if the screen was opened with an evaluator configured for this thread
-                val heldItem = ctx.player.getItemInHand(screen.mixin.handOpenedWith)
+                val heldItem = player.getItemInHand(screen.mixin.handOpenedWith)
                 if (heldItem.item is EvaluatorItem && getThreadId(heldItem) == threadId) {
-                    // just delegate to the existing handler instead of copying the functionality here
                     // we use an index of -1 because we don't want to update the resolution type of any patterns
-                    MsgNewSpellPatternS2C.handle(MsgNewSpellPatternS2C(info, -1))
+                    screen.recvServerUpdate(info, -1)
                 }
             }
         }
@@ -61,7 +59,7 @@ fun HexDebugMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
             }
 
             if (shouldPrint) {
-                ctx.player.displayClientMessage(
+                player.displayClientMessage(
                     Component.translatable(
                         "text.hexdebug.debugging.debugger_stopped",
                         if (config.showDebugClientLineNumber) line else index,
@@ -73,7 +71,7 @@ fun HexDebugMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
         }
 
         is MsgSplicingTableNewDataS2C -> {
-            SplicingTableMenu.getInstance(ctx.player)?.also { menu ->
+            SplicingTableMenu.getInstance(player)?.also { menu ->
                 menu.receiveData(this)
                 SplicingTableScreen.getInstance()?.reloadData()
             }
@@ -84,7 +82,7 @@ fun HexDebugMessageS2C.applyOnClient(ctx: PacketContext) = ctx.queue {
             SplicingTableScreen.getInstance()?.guiSpellcasting?.recvServerUpdate(info, index)
 
             val sound = if (resolutionType.success) HexEvalSounds.NORMAL_EXECUTE else HexEvalSounds.MISHAP
-            sound.sound?.let { ctx.player.playSound(it, 1f, 1f) }
+            sound.get().sound?.let { player.playSound(it, 1f, 1f) }
         }
 
         is MsgSyncConfigS2C -> {

@@ -10,8 +10,7 @@
     {
       "renderer": {
         "type": "hexdebug:item",
-        "item_path": "item",
-        "block_path": "block"
+        "item_path": "item_block_type"
       },
       "scale": 0.75
     }

@@ -5,6 +5,7 @@ import at.petrak.hexcasting.api.casting.eval.CastingEnvironment
 import at.petrak.hexcasting.api.casting.getBlockPos
 import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.mishaps.MishapBadBlock
+import at.petrak.hexcasting.api.utils.validateIota
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity
 
 object OpReadClipboard : ConstMediaAction {
@@ -20,10 +21,10 @@ object OpReadClipboard : ConstMediaAction {
         val clipboardHolder = table.clipboardHolder
             ?: throw MishapBadBlock.of(pos, "splicing_table.clipboard.read")
 
-        val datum = clipboardHolder.readIota(env.world)
+        val datum = clipboardHolder.readIota()
             ?: clipboardHolder.emptyIota()
             ?: throw MishapBadBlock.of(pos, "splicing_table.clipboard.read")
 
-        return listOf(datum)
+        return listOf(validateIota(datum, env.world))
     }
 }

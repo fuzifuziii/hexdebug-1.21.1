@@ -6,10 +6,7 @@ import gay.`object`.hexdebug.config.HexDebugClientConfig
 import gay.`object`.hexdebug.items.DebuggerItem
 import gay.`object`.hexdebug.items.EvaluatorItem
 import gay.`object`.hexdebug.networking.msg.MsgDebugAdapterProxy
-import io.ktor.network.selector.*
-import io.ktor.network.sockets.*
-import io.ktor.utils.io.jvm.javaio.*
-import kotlinx.coroutines.*
+import net.minecraft.client.Minecraft
 import net.minecraft.world.InteractionResult
 import org.eclipse.lsp4j.jsonrpc.JsonRpcException
 import org.eclipse.lsp4j.jsonrpc.json.ConcurrentMessageProcessor
@@ -18,16 +15,16 @@ import org.eclipse.lsp4j.jsonrpc.json.StreamMessageProducer
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.BindException
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.Executors
 import kotlin.concurrent.thread
-import io.ktor.network.sockets.Socket as KtorSocket
 
 data class DebugProxyClient(val input: InputStream, val output: OutputStream) {
-    constructor(socket: KtorSocket) : this(
-        socket.openReadChannel().toInputStream(),
-        socket.openWriteChannel().toOutputStream(),
+    private constructor(socket: Socket) : this(
+        socket.getInputStream(),
+        socket.getOutputStream(),
     )
 
     private val proxyProducer = DebugProxyClientProducer(input)
@@ -39,17 +36,16 @@ data class DebugProxyClient(val input: InputStream, val output: OutputStream) {
     fun consume(content: String) = proxyConsumer.consume(content)
 
     companion object {
+        @Volatile
         var instance: DebugProxyClient? = null
             private set
 
         private val enabled get() = HexDebugClientConfig.config.openDebugPort
         private val port get() = HexDebugClientConfig.config.debugPort
 
-        private val executorService = Executors.newCachedThreadPool()
-
-        private var thread: Thread? = null
-        private var wrapperJob: Job? = null
-        private var serverJob: Job? = null
+        private val socketLock = Any()
+        private var listener: ServerSocket? = null
+        private var connectedSocket: Socket? = null
 
         fun init() {
             HexDebugClientConfig.holder.registerSaveListener { _, _ ->
@@ -70,74 +66,69 @@ data class DebugProxyClient(val input: InputStream, val output: OutputStream) {
             }
         }
 
-        private fun start() {
-            thread = thread?.also {
-                HexDebug.LOGGER.warn("Tried to start DebugAdapterProxyClient while already running")
-            } ?: thread(name="DebugAdapterProxyClient") {
-                runBlocking {
-                    wrapperJob = launch { runServerWrapper() }
-                }
-                thread = null
+        private fun start() = synchronized(socketLock) {
+            if (!enabled || listener != null) return@synchronized
+            val server = ServerSocket()
+            try {
+                server.reuseAddress = true
+                server.bind(InetSocketAddress(port))
+            } catch (e: IOException) {
+                server.close()
+                HexDebug.LOGGER.error("Failed to open local proxy server!", e)
+                return@synchronized
             }
+
+            listener = server
+            HexDebug.LOGGER.info("Listening for debug client on port {}...", port)
+            thread(name = "DebugAdapterProxyClient", isDaemon = true) { acceptClients(server) }
         }
 
         private fun reload() {
-            serverJob?.cancel()
+            stop()
+            if (Minecraft.getInstance().player != null) start()
         }
 
-        private fun stop() {
-            if (thread == null) return
-            HexDebug.LOGGER.debug("Stopping DebugAdapterProxyClient")
-            wrapperJob?.cancel()
-            thread?.join()
-            HexDebug.LOGGER.debug("Stopped DebugAdapterProxyClient")
+        private fun stop() = synchronized(socketLock) {
+            val server = listener ?: return@synchronized
+            listener = null
+            instance = null
+            val client = connectedSocket
+            connectedSocket = null
+            // Closing both sockets releases a blocked accept or read without blocking the game thread.
+            server.close()
+            client?.close()
         }
 
-        private suspend fun runServerWrapper() {
-            val selector = SelectorManager(Dispatchers.IO)
-            while (true) {
-                coroutineScope {
-                    serverJob = launch { runServer(selector) }
-                }
-            }
-        }
-
-        private suspend fun runServer(selector: SelectorManager) {
-            if (!enabled) {
-                awaitCancellation()
-            }
-            HexDebug.LOGGER.info("Listening for debug client on port {}...", port)
+        private fun acceptClients(server: ServerSocket) {
             try {
-                aSocket(selector)
-                    .tcp()
-                    .bind(
-                        port = port,
-                        configure = {
-                            reuseAddress = true
-                        },
-                    )
-                    .use { serverSocket ->
-                        while (true) {
-                            acceptClient(serverSocket)
+                while (!server.isClosed) {
+                    server.accept().use { socket ->
+                        val client = synchronized(socketLock) {
+                            if (listener !== server) return
+                            DebugProxyClient(socket).also {
+                                connectedSocket = socket
+                                instance = it
+                            }
+                        }
+                        HexDebug.LOGGER.debug("Debug client connected!")
+                        try {
+                            client.processor.run()
+                        } finally {
+                            synchronized(socketLock) {
+                                if (connectedSocket === socket) {
+                                    connectedSocket = null
+                                    instance = null
+                                }
+                            }
                         }
                     }
-            } catch (e: BindException) {
-                HexDebug.LOGGER.error("Failed to open local proxy server!", e)
-                awaitCancellation()
-            }
-        }
-
-        private suspend fun acceptClient(serverSocket: ServerSocket) {
-            HexDebug.LOGGER.debug("Waiting for client...")
-            serverSocket.accept().use { clientSocket ->
-                HexDebug.LOGGER.debug("Debug client connected!")
-                try {
-                    instance = DebugProxyClient(clientSocket)
-                    runInterruptible(Dispatchers.IO) {
-                        instance?.processor?.beginProcessing(executorService)?.get()
-                    }
-                } finally {
-                    instance = null
+                }
+            } catch (e: IOException) {
+                if (!server.isClosed) HexDebug.LOGGER.error("Debug proxy socket failed", e)
+            } finally {
+                synchronized(socketLock) {
+                    if (listener === server) listener = null
+                    server.close()
                 }
             }
         }

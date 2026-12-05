@@ -1,7 +1,5 @@
 package gay.`object`.hexdebug.debugger
 
-import at.petrak.hexcasting.api.HexAPI
-import at.petrak.hexcasting.api.casting.SpellList
 import at.petrak.hexcasting.api.casting.eval.*
 import at.petrak.hexcasting.api.casting.eval.sideeffects.OperatorSideEffect
 import at.petrak.hexcasting.api.casting.eval.vm.*
@@ -12,8 +10,12 @@ import at.petrak.hexcasting.api.casting.mishaps.Mishap
 import at.petrak.hexcasting.api.casting.mishaps.MishapEvalTooMuch
 import at.petrak.hexcasting.api.casting.mishaps.MishapInternalException
 import at.petrak.hexcasting.api.casting.mishaps.MishapStackSize
+import at.petrak.hexcasting.api.utils.TreeList
+import at.petrak.hexcasting.api.utils.validateIota
+import at.petrak.hexcasting.api.utils.validateIotaList
 import at.petrak.hexcasting.common.casting.actions.eval.OpEval
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
+import at.petrak.hexcasting.common.lib.hex.HexImageComponents
 import gay.`object`.hexdebug.casting.eval.FrameBreakpoint
 import gay.`object`.hexdebug.casting.iotas.CognitohazardIota
 import gay.`object`.hexdebug.core.api.debugging.DebugStepType
@@ -117,9 +119,7 @@ class HexDebugger(
         ?: getFirstIotaMetadata(continuation.frame)
 
     private fun getFirstIotaMetadata(frame: ContinuationFrame) =
-        getIotas(frame)
-            ?.takeIf { it.nonEmpty }
-            ?.let { it.car to iotaMetadata[it.car] }
+        getIotas(frame)?.firstOrNull()?.let { it to iotaMetadata[it] }
 
     // current continuation is last
     private fun getCallStack(current: SpellContinuation) = generateSequence(current as? NotDone) {
@@ -231,9 +231,10 @@ class HexDebugger(
             is FrameForEach -> sequenceOf(
                 toVariable("Code", frame.code, sourceLine),
                 toVariable("Data", frame.data),
-                frame.baseStack?.let { toVariable("BaseStack", it) },
-                toVariable("Result", frame.immutableAcc),
-            ).filterNotNull()
+                toVariable("ContextStack", frame.contextStack),
+                toVariable("StashedStack", frame.stashedStack),
+                toVariable("Result", frame.acc),
+            )
 
             is FrameBreakpoint -> sequenceOf(
                 toVariable("StopBefore", frame.stopBefore.toString()),
@@ -246,14 +247,7 @@ class HexDebugger(
         }
     }
 
-    private fun getRavenmind(): Iota {
-        val env = env
-        return if (env != null && image.userData.contains(HexAPI.RAVENMIND_USERDATA)) {
-            IotaType.deserialize(image.userData.getCompound(HexAPI.RAVENMIND_USERDATA), env.world)
-        } else {
-            NullIota()
-        }
-    }
+    private fun getRavenmind(): Iota = image.getComponent(HexImageComponents.RAVENMIND.get()) ?: NullIota()
 
     private fun toVariables(iotas: Iterable<Iota>) = toVariables(iotas.asSequence())
 
@@ -268,7 +262,7 @@ class HexDebugger(
             is ListIota -> {
                 value = "(${iota.list.count()}) ${iotaToString(iota)}"
                 variablesReference = allocateVariables(iota.list)
-                indexedVariables = iota.list.size()
+                indexedVariables = iota.list.size
             }
 
             is ContinuationIota -> getContinuationVariable(iota.continuation).also {
@@ -325,10 +319,15 @@ class HexDebugger(
         }
     }
 
-    fun generateDescs() = getVM()?.generateDescs()
+    fun generateDescs() = env?.let { image.describe(it) }
+
+    private fun CastingImage.describe(env: CastingEnvironment) =
+        validateIotaList(stack, env.world) to getComponent(HexImageComponents.RAVENMIND.get())?.let {
+            validateIota(it, env.world)
+        }
 
     private fun getClientView(vm: CastingVM): ExecutionClientView {
-        val (stackDescs, ravenmind) = vm.generateDescs()
+        val (stackDescs, ravenmind) = vm.image.describe(vm.env)
         val isStackClear = nextContinuation is Done // only close the window if we're done evaluating
         return ExecutionClientView(isStackClear, lastResolutionType, stackDescs, ravenmind)
     }
@@ -336,7 +335,7 @@ class HexDebugger(
     /**
      * Use [DebugAdapter.evaluate][gay.object.hexdebug.adapter.DebugAdapter.evaluate] instead.
      */
-    internal fun evaluate(list: SpellList): DebugStepResult? {
+    internal fun evaluate(list: TreeList<Iota>): DebugStepResult? {
         val vm = getVM() ?: return null
         (vm.env as IDebugEnvAccessor).`debugEnv$hexdebug` = debugEnv
 
@@ -344,7 +343,7 @@ class HexDebugger(
             // manually trigger the mishap sound
             // TODO: this feels scuffed.
             vm.env.postExecution(
-                CastResult(NullIota(), nextContinuation, null, listOf(), lastResolutionType, HexEvalSounds.MISHAP)
+                CastResult(NullIota(), nextContinuation, null, listOf(), lastResolutionType, HexEvalSounds.MISHAP.get())
             )
             return DebugStepResult(StopReason.EXCEPTION, clientInfo = getClientView(vm))
         }
@@ -386,7 +385,8 @@ class HexDebugger(
 
         state = DebuggerState.PAUSED
         this.env = env
-        image?.let { this.image = it }
+        val initialImage = image ?: this.image
+        this.image = initialImage.copy(stack = validateIotaList(initialImage.stack, env.world))
 
         var newContinuation: SpellContinuation = Done
         if (launchArgs.stopOnExit) {
@@ -401,7 +401,7 @@ class HexDebugger(
                 lastIota?.let { it to iotaMetadata[it]?.copy(columnIndex = columnIndex) }
             }
         }
-        nextContinuation = newContinuation.pushFrame(FrameEvaluate(SpellList.LList(0, iotas), false))
+        nextContinuation = newContinuation.pushFrame(FrameEvaluate(TreeList.from(iotas), false))
 
         val newSource = registerNewSource(iotas)
 
@@ -531,14 +531,14 @@ class HexDebugger(
                         newData = null,
                         sideEffects = listOf(OperatorSideEffect.DoMishap(MishapStackSize(), Mishap.Context(null, null))),
                         resolutionType = ResolvedPatternType.ERRORED,
-                        sound = HexEvalSounds.MISHAP,
+                        sound = HexEvalSounds.MISHAP.get(),
                     )
                 } else if (newData != null && newData.opsConsumed > vm.env.maxOpCount()) {
                     result.copy(
                         newData = null,
                         sideEffects = listOf(OperatorSideEffect.DoMishap(MishapEvalTooMuch(), Mishap.Context(null, null))),
                         resolutionType = ResolvedPatternType.ERRORED,
-                        sound = HexEvalSounds.MISHAP,
+                        sound = HexEvalSounds.MISHAP.get(),
                     )
                 } else {
                     result
@@ -623,6 +623,9 @@ class HexDebugger(
         virtualFrames[continuation]?.clear()
 
         nextContinuation = continuation
+        if (continuation is Done) {
+            vm.image = vm.image.removeTransientComponents()
+        }
         image = vm.image
 
         return when (continuation) {

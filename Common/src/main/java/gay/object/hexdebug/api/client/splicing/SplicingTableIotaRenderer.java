@@ -5,6 +5,7 @@ import at.petrak.hexcasting.common.lib.hex.HexIotaTypes;
 import gay.object.hexdebug.api.splicing.SplicingTableIotaClientView;
 import gay.object.hexdebug.config.HexDebugClientConfig;
 import gay.object.hexdebug.gui.splicing.SplicingTableScreen;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -111,13 +112,12 @@ public abstract class SplicingTableIotaRenderer {
     @NotNull
     protected SplicingTableIotaTooltipBuilder buildTooltip() {
         Component name;
-        if (
-            type == HexIotaTypes.PATTERN
-            || HexDebugClientConfig.getConfig().getSplicingTable().getShowNestedPatternNames()
-        ) {
-            name = iota.display();
+        var level = Minecraft.getInstance().level;
+        if (level != null && type != HexIotaTypes.PATTERN.get()
+            && !HexDebugClientConfig.getConfig().getSplicingTable().getShowNestedPatternNames()) {
+            name = iota.decodeDisplay(level.registryAccess());
         } else {
-            name = type.display(iota.getData());
+            name = iota.display();
         }
 
         var builder = new SplicingTableIotaTooltipBuilder(name)

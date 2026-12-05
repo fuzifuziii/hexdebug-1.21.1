@@ -2,9 +2,10 @@ package gay.`object`.hexdebug
 
 import gay.`object`.hexdebug.adapter.DebugAdapterManager
 import gay.`object`.hexdebug.config.HexDebugServerConfig
-import gay.`object`.hexdebug.networking.HexDebugNetworking
 import gay.`object`.hexdebug.registry.*
 import net.minecraft.resources.ResourceLocation
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.neoforge.registries.RegisterEvent
 import org.apache.logging.log4j.LogManager
 import org.apache.logging.log4j.Logger
 
@@ -14,12 +15,13 @@ object HexDebug {
     @JvmField
     val LOGGER: Logger = LogManager.getLogger(MODID)
 
-    fun init() {
+    fun init(bus: IEventBus) {
         LOGGER.info("HexDebug <3 HexBug")
         HexDebugServerConfig.init()
-        initRegistries(
+        val registries = listOf(
             HexDebugBlocks,
             HexDebugBlockEntities,
+            HexDebugComponents,
             HexDebugItems,
             HexDebugRecipeSerializers,
             HexDebugCreativeTabs,
@@ -28,7 +30,7 @@ object HexDebug {
             HexDebugContinuationTypes,
             HexDebugIotaTypes,
         )
-        HexDebugNetworking.init()
+        registries.forEach { register(bus, it) }
         DebugAdapterManager.init()
     }
 
@@ -38,5 +40,11 @@ object HexDebug {
     }
 
     @JvmStatic
-    fun id(path: String) = ResourceLocation(MODID, path)
+    fun id(path: String): ResourceLocation = ResourceLocation.fromNamespaceAndPath(MODID, path)
+
+    private fun <T : Any> register(bus: IEventBus, registrar: HexDebugRegistrar<T>) {
+        bus.addListener { event: RegisterEvent ->
+            event.register(registrar.registryKey) { helper -> registrar.init(helper::register) }
+        }
+    }
 }

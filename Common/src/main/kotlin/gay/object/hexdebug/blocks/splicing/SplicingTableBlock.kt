@@ -1,11 +1,14 @@
 package gay.`object`.hexdebug.blocks.splicing
 
+import com.mojang.serialization.Codec
+import com.mojang.serialization.MapCodec
+import com.mojang.serialization.codecs.RecordCodecBuilder
 import gay.`object`.hexdebug.registry.HexDebugBlockEntities
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.component.DataComponents
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.Containers
-import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
@@ -20,11 +23,12 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.StateDefinition
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.BooleanProperty
-import net.minecraft.world.level.block.state.properties.DirectionProperty
 import net.minecraft.world.phys.BlockHitResult
 
 @Suppress("OVERRIDE_DEPRECATION")
 class SplicingTableBlock(properties: Properties, val enlightened: Boolean) : BaseEntityBlock(properties) {
+    override fun codec(): MapCodec<SplicingTableBlock> = CODEC
+
     init {
         registerDefaultState(
             getStateDefinition().any()
@@ -51,17 +55,14 @@ class SplicingTableBlock(properties: Properties, val enlightened: Boolean) : Bas
     override fun getRenderShape(state: BlockState) = RenderShape.MODEL
 
     override fun setPlacedBy(level: Level, pos: BlockPos, state: BlockState, placer: LivingEntity?, stack: ItemStack) {
-        if (stack.hasCustomHoverName()) {
-            getBlockEntity(level, pos)?.customName = stack.hoverName
-        }
+        getBlockEntity(level, pos)?.customName = stack.get(DataComponents.CUSTOM_NAME)
     }
 
-    override fun use(
+    override fun useWithoutItem(
         state: BlockState,
         level: Level,
         pos: BlockPos,
         player: Player,
-        hand: InteractionHand,
         hit: BlockHitResult
     ): InteractionResult {
         if (!level.isClientSide) {
@@ -69,7 +70,7 @@ class SplicingTableBlock(properties: Properties, val enlightened: Boolean) : Bas
                 (player as ServerPlayer).openMenu(it)
             }
         }
-        return InteractionResult.SUCCESS
+        return InteractionResult.sidedSuccess(level.isClientSide)
     }
 
     override fun onRemove(
@@ -109,7 +110,14 @@ class SplicingTableBlock(properties: Properties, val enlightened: Boolean) : Bas
     private fun getBlockEntity(level: Level, pos: BlockPos) = level.getBlockEntity(pos) as? SplicingTableBlockEntity
 
     companion object {
-        val FACING: DirectionProperty = BlockStateProperties.HORIZONTAL_FACING
+        private val CODEC = RecordCodecBuilder.mapCodec<SplicingTableBlock> { instance ->
+            instance.group(
+                propertiesCodec<SplicingTableBlock>(),
+                Codec.BOOL.optionalFieldOf("enlightened", false).forGetter(SplicingTableBlock::enlightened),
+            ).apply(instance, ::SplicingTableBlock)
+        }
+
+        val FACING = BlockStateProperties.HORIZONTAL_FACING
         val IMBUED: BooleanProperty = BooleanProperty.create("imbued")
     }
 }

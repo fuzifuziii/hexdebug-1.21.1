@@ -1,0 +1,31 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "hexcasting:charged_amethyst"
+    },
+    "L": {
+      "item": "minecraft:gold_ingot"
+    },
+    "U": {
+      "item": "hexcasting:artifact"
+    }
+  },
+  "pattern": [
+    " CC",
+    " UC",
+    "L  "
+  ],
+  "result": {
+    "id": "hexdebug:debugger",
+    "components": {
+      "minecraft:enchantments": {
+        "levels": {
+          "minecraft:bane_of_arthropods": 1
+        }
+      }
+    }
+  },
+  "show_notification": true
+}

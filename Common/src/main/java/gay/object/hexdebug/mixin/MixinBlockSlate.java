@@ -88,7 +88,7 @@ public abstract class MixinBlockSlate
         BlockState bs,
         ServerLevel world,
         CallbackInfoReturnable<ControlFlow> cir,
-        @Local(name = "exitDirs") Stream<Pair<BlockPos, Direction>> exitDirs
+        @Local Stream<Pair<BlockPos, Direction>> exitDirs
         ) {
         var debugEnv = HexDebugCoreAPI.INSTANCE.getDebugEnv(env);
         if (debugEnv instanceof BaseCircleDebugEnv circleDebugEnv) {

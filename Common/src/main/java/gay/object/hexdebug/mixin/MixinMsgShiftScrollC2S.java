@@ -1,8 +1,6 @@
 package gay.object.hexdebug.mixin;
 
 import at.petrak.hexcasting.common.msgs.MsgShiftScrollC2S;
-import gay.object.hexdebug.items.DebuggerItem;
-import gay.object.hexdebug.items.EvaluatorItem;
 import gay.object.hexdebug.items.base.ShiftScrollable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;

@@ -43,16 +43,19 @@ abstract class SplicingTableButton(
 
     override fun clicked(mouseX: Double, mouseY: Double) = isActive && visible && testHitbox(mouseX, mouseY)
 
-    override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    open fun prepareRender() {
         visible = testVisible()
-        if (visible) {
-            isHovered = testHitbox(mouseX, mouseY)
-            renderWidget(guiGraphics, mouseX, mouseY, partialTick)
-            updateTooltip()
+        if (HexDebugClientConfig.config.splicingTableKeybinds.let { it.enabled && it.overrideVanillaArrowKeys }) {
+            updateFocus()
         }
     }
 
-    override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    final override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        isHovered = isHovered && testHitbox(mouseX, mouseY)
+        renderButton(guiGraphics, mouseX, mouseY, partialTick)
+    }
+
+    protected open fun renderButton(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         val (uOffset, vOffset) = when {
             !isActive -> Pair(uOffsetDisabled, vOffsetDisabled)
             isHovered -> Pair(uOffsetHovered, vOffsetHovered)
@@ -64,13 +67,6 @@ abstract class SplicingTableButton(
     override fun updateWidgetNarration(output: NarrationElementOutput) = defaultButtonNarrationText(output)
 
     open fun reload() {}
-
-    override fun updateTooltip() {
-        if (HexDebugClientConfig.config.splicingTableKeybinds.let { it.enabled && it.overrideVanillaArrowKeys }) {
-            updateFocus()
-        }
-        super.updateTooltip()
-    }
 
     open fun updateFocus() {
         if (Minecraft.getInstance().lastInputType == InputType.KEYBOARD_ARROW) {

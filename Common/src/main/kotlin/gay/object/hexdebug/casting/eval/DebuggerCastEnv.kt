@@ -25,7 +25,7 @@ class DebuggerCastEnv(
         // The contracts on the AD and on this function are different.
         // ADs return the amount extracted, this wants the amount left
         if (casterMediaHolder != null) {
-            val extracted = casterMediaHolder.withdrawMedia(costLeft.toInt().toLong(), simulate)
+            val extracted = casterMediaHolder.withdrawMedia(costLeft, simulate)
             costLeft -= extracted
         }
 

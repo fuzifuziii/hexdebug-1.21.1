@@ -9,10 +9,12 @@ import at.petrak.hexcasting.api.casting.mishaps.MishapInvalidIota
 import at.petrak.hexcasting.api.casting.mishaps.MishapNotEnoughArgs
 import at.petrak.hexcasting.api.utils.*
 import at.petrak.hexcasting.common.casting.PatternRegistryManifest
+import at.petrak.hexcasting.common.lib.hex.HexIotaTypes
 import at.petrak.hexcasting.xplat.IXplatAbstractions
 import gay.`object`.hexdebug.api.splicing.SplicingTableIotaClientView
 import net.minecraft.commands.arguments.NbtPathArgument.NbtPath
 import net.minecraft.core.Registry
+import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.NumericTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.nbt.Tag
@@ -75,8 +77,8 @@ val ItemStack.isNotEmpty get() = !isEmpty
 
 val ItemStack.styledHoverName: Component get() = Component.empty()
     .append(hoverName)
-    .withStyle(rarity.color)
-    .also { if (hasCustomHoverName()) it.italic }
+    .withStyle(rarity.styleModifier)
+    .also { if (has(DataComponents.CUSTOM_NAME)) it.italic }
 
 // text
 
@@ -138,14 +140,19 @@ fun Iota.displayWithPatternName(env: CastingEnvironment): Component = when (this
     else -> display()
 }
 
+fun IotaType<*>.typeName(): Component {
+    val id = HexIotaTypes.REGISTRY.getKey(this) ?: return IotaType.brokenIota()
+    return Component.translatable("hexcasting.iota.$id")
+}
+
 @JvmOverloads
 fun Iota.toHexpatternSource(env: CastingEnvironment, wrapEmbedded: Boolean = true): String {
     val iotaText = when (this) {
         is PatternIota -> {
             // don't wrap known patterns in angled brackets
-            when (pattern.angles) {
-                INTROSPECTION.angles -> "{"
-                RETROSPECTION.angles -> "}"
+            when (pattern.signature) {
+                INTROSPECTION.signature -> "{"
+                RETROSPECTION.signature -> "}"
                 else -> pattern.getI18nOrNull(env)?.string
             }?.let { return it }
             // but do wrap unknown ones
@@ -186,15 +193,16 @@ fun HexPattern.getI18nOrNull(env: CastingEnvironment): Component? {
 
 /** Format: `START_DIR signature` (eg. `EAST`, `NORTH_WEST aqwed`) */
 fun HexPattern.simpleString() = buildString {
-    append(startDir)
+    append(orientation)
+    val angles = signature.toAnglesString()
     if (angles.isNotEmpty()) {
         append(" ")
-        append(anglesSignature())
+        append(angles)
     }
 }
 
 fun HexPattern?.sigsEqual(other: HexPattern?): Boolean =
-    this?.angles == other?.angles
+    this?.signature == other?.signature
 
 val Color.fred get() = red.toFloat() / 255f
 val Color.fgreen get() = green.toFloat() / 255f
@@ -205,7 +213,7 @@ val Color.falpha get() = alpha.toFloat() / 255f
 
 val ServerPlayer.isEnlightened get(): Boolean {
     return serverLevel().server.advancements
-        .getAdvancement(HexAPI.modLoc("enlightenment"))
+        .get(HexAPI.modLoc("enlightenment"))
         ?.let { advancements.getOrStartProgress(it).isDone }
         ?: false
 }

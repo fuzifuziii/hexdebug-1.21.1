@@ -1,0 +1,63 @@
+modLoader = "kotlinforforge"
+loaderVersion = "[5.10,)"
+license = "MIT"
+issueTrackerURL = "https://github.com/object-Object/HexDebug/issues"
+
+[[mods]]
+modId = "hexdebug"
+version = "${mod_version}"
+displayName = "HexDebug"
+logoFile = "icon.png"
+authors = "object-Object"
+description = "A Hex Casting addon for debugging and editing hexes."
+
+[[mixins]]
+config = "hexdebug-common.mixins.json"
+
+[[dependencies.hexdebug]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neoforge_version},21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "hexcasting"
+type = "required"
+versionRange = "[${hexcasting_version},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "hexdebug_core"
+type = "required"
+versionRange = "[${mod_version},)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "cloth_config"
+type = "required"
+versionRange = "[15.0.140,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "architectury"
+type = "required"
+versionRange = "[13.0.2,)"
+ordering = "AFTER"
+side = "BOTH"
+
+[[dependencies.hexdebug]]
+modId = "emi"
+type = "optional"
+ordering = "AFTER"
+side = "CLIENT"

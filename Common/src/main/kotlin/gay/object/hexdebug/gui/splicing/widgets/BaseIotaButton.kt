@@ -1,6 +1,5 @@
 package gay.`object`.hexdebug.gui.splicing.widgets
 
-import at.petrak.hexcasting.api.casting.iota.IotaType
 import at.petrak.hexcasting.common.lib.hex.HexIotaTypes
 import com.google.common.cache.CacheBuilder
 import com.mojang.blaze3d.systems.RenderSystem
@@ -8,6 +7,7 @@ import gay.`object`.hexdebug.HexDebug
 import gay.`object`.hexdebug.api.client.splicing.SplicingTableIotaRenderer
 import gay.`object`.hexdebug.api.client.splicing.SplicingTableIotaRenderers
 import gay.`object`.hexdebug.api.splicing.SplicingTableIotaClientView
+import gay.`object`.hexdebug.utils.typeName
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import java.util.*
@@ -32,11 +32,11 @@ abstract class BaseIotaButton(x: Int, y: Int) : HexagonButton(
     override val uOffsetDisabled get() = uOffset
     override val vOffsetDisabled get() = vOffset
 
-    override fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+    override fun renderButton(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         val renderer = renderer
         if (iotaView != null && renderer != null) {
             RenderSystem.enableBlend()
-            super.renderWidget(guiGraphics, mouseX, mouseY, partialTick)
+            super.renderButton(guiGraphics, mouseX, mouseY, partialTick)
             RenderSystem.disableBlend()
 
             try {
@@ -59,7 +59,7 @@ abstract class BaseIotaButton(x: Int, y: Int) : HexagonButton(
         // don't enable the button or display anything if this index is out of range
         val iotaView = iotaView ?: return
 
-        val iotaType = IotaType.getTypeFromTag(iotaView.tag) ?: HexIotaTypes.GARBAGE
+        val iotaType = iotaView.iotaType ?: HexIotaTypes.GARBAGE.get()
 
         active = true
 

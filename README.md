@@ -21,18 +21,34 @@ A [Hex Casting](https://github.com/FallingColors/HexMod) addon for debugging and
 - **Multiplayer**: Debug your hexes in multiplayer! The debug client connects to a port opened by the game client (configurable, defaults to 4444), and each player can have up to one active debugger instance at a time.
 
 
-## FAQ
+## Minecraft 1.21.1 / NeoForge
 
-### Quilt Kotlin Libraries version
+This port targets NeoForge 21.1.230 or newer within 21.1, and Java 21. Install the `hexdebug-neoforge-*.jar` (not `*-sources.jar`) from `build/libs` on both the client and server. HexDebug Core is already embedded.
 
-If you're having issues with the version of Quilt Kotlin Libraries / Fabric Language Kotlin on Quilt 1.19.2, try installing *both* of the following:
+This port uses the same Hex Casting builds as the 1.21.1 Hex Gloop port: Hex Casting `0.12.0-devel-pre-64` and P.A.U.C.A.L. `0.7.1-noelle`. It also needs Kotlin for Forge (5.10 or later), Cloth Config for NeoForge (15.0.140 or later), and Hex Casting's dependencies: Architectury API, Patchouli, Caelus, and Inline. EMI is optional.
 
-* [QKL 1.0.2](https://modrinth.com/mod/qkl/version/1.0.2+kt.1.8.0+flk.1.9.0)
-* [QKL Core 4.0.0](https://modrinth.com/mod/qkl/version/4.0.0+kt.1.9.23+flk.1.10.19) or higher (the file starting with `quilt-kotlin-libraries-core`)
+This build is not for Fabric or Forge. Back up worlds before upgrading from 1.20.1: this port does not migrate old Hex Casting iotas or HexDebug item NBT.
 
-QKL targets a specific version of Minecraft, while QKL Core is what replaces FLK and can be used with any Minecraft version.
+### Build from source
+
+Use JDK 21. Put these two dependency JARs in `libs/`, or point `hexCastingLibs` at a directory that already contains them:
+
+- `hexcasting-neoforge-1.21.1-0.12.0-devel-pre-64.jar`
+- `paucal-0.7.1-noelle+1.21.1-neoforge.jar`
+
+```sh
+./gradlew build -PhexCastingLibs=../hexgloop-1.21.1/libs
+```
+
+If both JARs are in `libs/`, just run `./gradlew build`. `runClient` and `runServer` start dev instances in `run/client/` and `run/server/`; `runData` regenerates the models, recipes, loot tables, and tags in `Common/src/generated/resources/`.
+
+The root build only includes the NeoForge targets. Older Forge and Fabric builds are available from the 1.20.1 tags.
 
 ## Maven
+
+For 1.21.1, `./gradlew publishToMavenLocal` publishes `gay.object.hexdebug:hexdebug-neoforge:0.9.1+1.21.1` and `gay.object.hexdebug:hexdebug-core-neoforge:0.9.1+1.21.1`. To embed only the Core API in a NeoForge addon, use `implementation` and `jarJar` with the `hexdebug-core-neoforge` artifact.
+
+### Earlier releases (1.20.1 and older)
 
 Build artifacts are published to the [BlameJared repository](https://maven.blamejared.com/gay/object/hexdebug/) via [Jenkins](https://ci.blamejared.com/job/object-Object/job/HexDebug/).
 
@@ -89,11 +105,11 @@ modImplementation("gay.object.hexdebug:hexdebug-common-mojmap:$hexdebugVersion+$
 modImplementation("gay.object.hexdebug:hexdebug-core-common-mojmap:$hexdebugVersion+$minecraftVersion")
 ```
 
-Note that anything outside of the `gay.object.hexdebug.api` and `gay.object.hexdebug.core.api` packages may be changed, renamed, or removed at any time without warning. 
+Note that anything outside of the `gay.object.hexdebug.api` and `gay.object.hexdebug.core.api` packages may be changed, renamed, or removed at any time without warning.
 
 ## Attribution
 
 * Textures: SamsTheNerd! ([GitHub](https://github.com/SamsTheNerd), [Modrinth](https://modrinth.com/user/SamsTheNerd))
 * Translations:
-  * `ru_ru`: JustS-js ([GitHub](https://github.com/JustS-js), [Modrinth](https://modrinth.com/user/JustS-js)) 
+  * `ru_ru`: JustS-js ([GitHub](https://github.com/JustS-js), [Modrinth](https://modrinth.com/user/JustS-js))
   * `zh_cn`: ChuijkYahus ([GitHub](https://github.com/ChuijkYahus))

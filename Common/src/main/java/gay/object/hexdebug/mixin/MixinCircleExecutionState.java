@@ -154,7 +154,7 @@ public abstract class MixinCircleExecutionState implements IMixinCircleExecution
         if (caster != null && nbt.contains(TAG_HEXDEBUG_SESSION_ID)) {
             var sessionId = nbt.getUUID(TAG_HEXDEBUG_SESSION_ID);
             var debugEnv = HexDebugCoreAPI.INSTANCE.getDebugEnv(caster, sessionId);
-            if (debugEnv instanceof CircleDebugEnv circleEnv && circleEnv.getPos() == state.impetusPos) {
+            if (debugEnv instanceof CircleDebugEnv circleEnv && circleEnv.getPos().equals(state.impetusPos)) {
                 ((MixinCircleExecutionState) (Object) state).debugEnv$hexdebug = circleEnv;
             }
         }

@@ -1,6 +1,5 @@
 package gay.`object`.hexdebug.blocks.splicing
 
-import at.petrak.hexcasting.api.HexAPI
 import at.petrak.hexcasting.api.addldata.ADIotaHolder
 import at.petrak.hexcasting.api.addldata.ADMediaHolder
 import at.petrak.hexcasting.api.block.HexBlockEntity
@@ -16,6 +15,7 @@ import at.petrak.hexcasting.api.mod.HexTags
 import at.petrak.hexcasting.api.pigment.FrozenPigment
 import at.petrak.hexcasting.api.utils.*
 import at.petrak.hexcasting.xplat.IXplatAbstractions
+import gay.`object`.hexdebug.HexDebug
 import gay.`object`.hexdebug.api.HexDebugTags
 import gay.`object`.hexdebug.api.splicing.SplicingTableIotaClientView
 import gay.`object`.hexdebug.blocks.base.BaseContainer
@@ -33,8 +33,11 @@ import gay.`object`.hexdebug.utils.Option.None
 import gay.`object`.hexdebug.utils.Option.Some
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
+import net.minecraft.core.HolderLookup
+import net.minecraft.core.component.DataComponentMap
+import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.NbtOps
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
@@ -68,7 +71,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     val mediaHolder get() =
         mediaStack
             .takeIf { !it.`is`(HexDebugTags.Items.SPLICING_TABLE_MEDIA_BLACKLIST) }
-            ?.let { HexAPI.instance().findMediaHolder(it) }
+            ?.let(IXplatAbstractions.INSTANCE::findMediaHolder)
             ?.takeIf { it.canProvide() }
 
     private val containerData = SimpleContainerData(SplicingTableDataSlot.size)
@@ -102,7 +105,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     // TODO: save?
     private val undoStack = UndoStack()
 
-    private var hexTag: ListTag? = null
+    private var storedHex: List<Iota>? = null
 
     var pigment: FrozenPigment? = null
 
@@ -116,7 +119,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun getList(level: ServerLevel) =
-        listHolder?.let { it.readIota(level) as? ListIota }?.list
+        (listHolder?.readIota()?.let { validateIota(it, level) } as? ListIota)?.list
 
     // for use by actions
     // can't be called setSelection because that conflicts with the property setter
@@ -130,28 +133,40 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
         clampView(level)
     }
 
-    override fun loadModData(tag: CompoundTag) {
-        ContainerHelper.loadAllItems(tag, stacks)
+    override fun loadModData(tag: CompoundTag, registries: HolderLookup.Provider) {
+        stacks.clear()
+        ContainerHelper.loadAllItems(tag, stacks, registries)
+        val ops = registries.createSerializationContext(NbtOps.INSTANCE)
         media = tag.getLong("media")
         selection = Selection.fromRawIndices(
             from = tag.getInt("selectionFrom", -1),
             to = tag.getInt("selectionTo", -1),
         )
         viewStartIndex = tag.getInt("viewStartIndex")
-        hexTag = tag.get("hex")?.asList
-        pigment = tag.get("pigment")?.asCompound?.let(FrozenPigment::fromNBT)
-        customNameInner = tag.get("CustomName")?.asString?.let(Component.Serializer::fromJson)
+        storedHex = tag.get("hex")?.let { HEX_CODEC.parse(ops, it).resultOrPartial(HexDebug.LOGGER::warn).orElse(null) }
+        pigment = tag.get("pigment")?.let { FrozenPigment.CODEC.parse(ops, it).resultOrPartial(HexDebug.LOGGER::warn).orElse(null) }
+        customNameInner = tag.get("CustomName")?.let { Component.Serializer.fromJson(it.asString, registries) }
     }
 
-    override fun saveModData(tag: CompoundTag) {
-        ContainerHelper.saveAllItems(tag, stacks)
+    override fun saveModData(tag: CompoundTag, registries: HolderLookup.Provider) {
+        ContainerHelper.saveAllItems(tag, stacks, registries)
+        val ops = registries.createSerializationContext(NbtOps.INSTANCE)
         tag.putLong("media", media)
         tag.putInt("selectionFrom", selection?.from ?: -1)
         tag.putInt("selectionTo", selection?.to ?: -1)
         tag.putInt("viewStartIndex", viewStartIndex)
-        hexTag?.let { tag.put("hex", it) }
-        pigment?.let { tag.put("pigment", it.serializeToNBT()) }
-        customNameInner?.let { tag.putString("CustomName", Component.Serializer.toJson(it)) }
+        storedHex?.let {
+            HEX_CODEC.encodeStart(ops, it).resultOrPartial(HexDebug.LOGGER::warn).ifPresent { value -> tag.put("hex", value) }
+        }
+        pigment?.let {
+            FrozenPigment.CODEC.encodeStart(ops, it).resultOrPartial(HexDebug.LOGGER::warn).ifPresent { value -> tag.put("pigment", value) }
+        }
+        customNameInner?.let { tag.putString("CustomName", Component.Serializer.toJson(it, registries)) }
+    }
+
+    override fun collectImplicitComponents(components: DataComponentMap.Builder) {
+        super.collectImplicitComponents(components)
+        customNameInner?.let { components.set(DataComponents.CUSTOM_NAME, it) }
     }
 
     // MenuProvider
@@ -208,7 +223,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     override fun setChanged() {
         super.setChanged()
         refillMedia()
-        setPropertyIfChanged(SplicingTableBlock.IMBUED, hexTag != null)
+        setPropertyIfChanged(SplicingTableBlock.IMBUED, storedHex != null)
     }
 
     /** Only returns null if it fails to convert `this.level` to [ServerLevel]. */
@@ -244,11 +259,11 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
                 if ((iota as? PatternIota)?.pattern.sigsEqual(INTROSPECTION)) depth++
                 view
             },
-            clipboard = clipboard?.let { IotaType.serialize(it) },
+            clipboard = clipboard?.let { SplicingTableIotaClientView.encodeTag(it, level.registryAccess()) },
             isListWritable = listWriter != null,
             isClipboardWritable = clipboardWriter != null,
             isEnlightened = enlightened,
-            hasHex = hexTag != null,
+            hasHex = storedHex != null,
             undoSize = undoStack.size,
             undoIndex = undoStack.index,
         )
@@ -430,12 +445,10 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     }
 
     fun getHex(level: ServerLevel): List<Iota>? =
-        hexTag?.map { IotaType.deserialize(it.asCompound, level) }
+        storedHex?.map { validateIota(it, level) }
 
     fun setHex(hex: List<Iota>?) {
-        hexTag = hex?.asSequence()
-            ?.map { IotaType.serialize(it) }
-            ?.toCollection(ListTag())
+        storedHex = hex?.toList()
     }
 
     private fun postRunAction(data: SplicingTableData) {
@@ -492,7 +505,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
 
         // for static media items (eg. dust), extract media from one item at a time
         // this is necessary to avoid wasting media while still getting as much as possible out of the stack
-        val unitCost = HexAPI.instance()
+        val unitCost = IXplatAbstractions.INSTANCE
             .findMediaHolder(mediaStack.copyWithCount(1))
             ?.withdrawMedia(-1, true)
             ?: media
@@ -516,7 +529,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
 
     // ADIotaHolder
 
-    override fun readIotaTag() = listHolder?.readIotaTag()
+    override fun readIota() = listHolder?.readIota()
 
     override fun writeIota(iota: Iota?, simulate: Boolean): Boolean {
         val success = listHolder?.writeIota(iota, simulate) ?: false
@@ -547,6 +560,7 @@ class SplicingTableBlockEntity(pos: BlockPos, state: BlockState) :
     override fun canConstructBattery() = false
 
     companion object {
+        private val HEX_CODEC = IotaType.TYPED_CODEC.listOf()
         private val config get() = HexDebugServerConfig.config
 
         private val mediaCost get() = config.splicingTableMediaCost

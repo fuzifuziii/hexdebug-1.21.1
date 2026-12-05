@@ -9,8 +9,11 @@ import gay.`object`.hexdebug.utils.*
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.commands.arguments.NbtPathArgument.NbtPath
+import net.minecraft.core.component.DataComponentPatch
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.NbtOps
+import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.GsonHelper
 import net.minecraft.world.item.ItemStack
 
@@ -31,16 +34,26 @@ class ItemRendererProvider(
     ): SplicingTableIotaRenderer? {
         val data = iota.data ?: return null
 
-        val item = itemPath.getResourceLocationOrNull(data)?.let(BuiltInRegistries.ITEM::getOrNull)
+        val itemId = itemPath.getStringOrNull(data)
+        val item = when {
+            itemId?.startsWith("item:") == true ->
+                ResourceLocation.tryParse(itemId.removePrefix("item:"))?.let(BuiltInRegistries.ITEM::getOrNull)
+            itemId?.startsWith("block:") == true ->
+                ResourceLocation.tryParse(itemId.removePrefix("block:"))?.let(BuiltInRegistries.BLOCK::getOrNull)
+            else -> itemId?.let(ResourceLocation::tryParse)?.let(BuiltInRegistries.ITEM::getOrNull)
+        }
             ?: blockPath?.getResourceLocationOrNull(data)?.let(BuiltInRegistries.BLOCK::getOrNull)
             ?: return null
 
         val count = countPath?.getIntOrNull(data) ?: 1
 
-        val tag = tagPath?.getOrNull(data) as? CompoundTag
-
         val stack = ItemStack(item, count)
-        stack.tag = tag
+        val components = tagPath?.getOrNull(data)?.firstOrNull() as? CompoundTag
+        val registries = Minecraft.getInstance().level?.registryAccess()
+        if (components != null && registries != null) {
+            DataComponentPatch.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), components)
+                .result().ifPresent(stack::applyComponents)
+        }
 
         return ItemRenderer(type, iota, x, y, stack)
     }

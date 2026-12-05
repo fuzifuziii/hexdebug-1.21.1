@@ -1,6 +1,6 @@
 {
   "type": "hexdebug:item",
-  "item_path": "moreiotas:stack_id",
-  "count_path": "moreiotas:stack_count",
-  "tag_path": "moreiotas:stack_tag"
+  "item_path": "itemstack.id",
+  "count_path": "itemstack.count",
+  "tag_path": "itemstack.components"
 }

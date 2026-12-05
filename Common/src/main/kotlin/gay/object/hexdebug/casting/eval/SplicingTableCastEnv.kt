@@ -1,12 +1,12 @@
 package gay.`object`.hexdebug.casting.eval
 
-import at.petrak.hexcasting.api.HexAPI
 import at.petrak.hexcasting.api.casting.eval.CastResult
 import at.petrak.hexcasting.api.casting.eval.env.PlayerBasedCastEnv
 import at.petrak.hexcasting.api.casting.eval.vm.CastingImage
 import at.petrak.hexcasting.api.pigment.FrozenPigment
 import at.petrak.hexcasting.api.utils.extractMedia
 import at.petrak.hexcasting.common.lib.hex.HexEvalSounds
+import at.petrak.hexcasting.xplat.IXplatAbstractions
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlock
 import gay.`object`.hexdebug.blocks.splicing.SplicingTableBlockEntity
 import gay.`object`.hexdebug.config.HexDebugServerConfig
@@ -22,7 +22,7 @@ class SplicingTableCastEnv(
     caster: ServerPlayer,
     private val table: SplicingTableBlockEntity,
 ) : PlayerBasedCastEnv(caster, InteractionHand.MAIN_HAND) {
-    private var sound = HexEvalSounds.NOTHING
+    private var sound = HexEvalSounds.NOTHING.get()
 
     val blockPos: BlockPos get() = table.blockPos
 
@@ -65,7 +65,7 @@ class SplicingTableCastEnv(
     }
 
     override fun isVecInRangeEnvironment(vec: Vec3): Boolean {
-        val sentinel = HexAPI.instance().getSentinel(caster)
+        val sentinel = IXplatAbstractions.INSTANCE.getSentinel(caster)
         if (
             sentinel != null
             && sentinel.extendsRange()
@@ -81,7 +81,7 @@ class SplicingTableCastEnv(
     override fun getCastingHand(): InteractionHand = castingHand
 
     override fun getPigment(): FrozenPigment {
-        return table.pigment ?: HexAPI.instance().getColorizer(caster)
+        return table.pigment ?: IXplatAbstractions.INSTANCE.getPigment(caster)
     }
 
     override fun setPigment(pigment: FrozenPigment?): FrozenPigment? {

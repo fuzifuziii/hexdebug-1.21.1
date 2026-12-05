@@ -7,6 +7,7 @@ import gay.`object`.hexdebug.api.client.splicing.SplicingTableIotaRenderers
 import gay.`object`.hexdebug.api.splicing.SplicingTableIotaClientView
 import gay.`object`.hexdebug.utils.getAsNbtPath
 import gay.`object`.hexdebug.utils.getOrNull
+import net.minecraft.client.Minecraft
 import net.minecraft.commands.arguments.NbtPathArgument.NbtPath
 import net.minecraft.nbt.CompoundTag
 
@@ -19,9 +20,10 @@ class SubIotaRendererProvider(private val path: NbtPath) : SplicingTableIotaRend
     ): SplicingTableIotaRenderer? {
         val data = iota.data ?: return null
         val subIotaTag = path.getOrNull(data)?.first() as? CompoundTag ?: return null
-        val subIotaType = IotaType.getTypeFromTag(subIotaTag) ?: return null
+        val registries = Minecraft.getInstance().level?.registryAccess() ?: return null
+        val subIota = SplicingTableIotaClientView.subIota(subIotaTag, registries)
+        val subIotaType = subIota.iotaType ?: return null
         val provider = SplicingTableIotaRenderers.getProvider(subIotaType) ?: return null
-        val subIota = SplicingTableIotaClientView.subIota(subIotaTag)
         return provider.createRenderer(subIotaType, subIota, x, y)
     }
 

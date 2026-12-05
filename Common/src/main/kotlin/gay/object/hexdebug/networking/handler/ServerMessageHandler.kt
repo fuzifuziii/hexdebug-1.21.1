@@ -1,37 +1,35 @@
 package gay.`object`.hexdebug.networking.handler
 
-import dev.architectury.networking.NetworkManager.PacketContext
 import gay.`object`.hexdebug.adapter.DebugAdapterManager
 import gay.`object`.hexdebug.gui.splicing.SplicingTableMenu
 import gay.`object`.hexdebug.networking.msg.*
 import net.minecraft.server.level.ServerPlayer
 
-fun HexDebugMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
-    val player = ctx.player as ServerPlayer
+fun HexDebugMessageC2S.applyOnServer(player: ServerPlayer) {
     when (this) {
         is MsgDebugAdapterProxy -> {
-            DebugAdapterManager[ctx.player]?.launcher?.handleMessage(content)
+            DebugAdapterManager[player]?.launcher?.handleMessage(content)
         }
 
         is MsgSplicingTableActionC2S -> {
-            val menu = SplicingTableMenu.getInstance(ctx.player) ?: return@queue
-            menu.table.runAction(action, ctx.player as? ServerPlayer)
+            val menu = SplicingTableMenu.getInstance(player) ?: return
+            menu.table.runAction(action, player)
         }
 
         is MsgSplicingTableGetDataC2S -> {
-            SplicingTableMenu.getInstance(ctx.player)?.sendData(ctx.player as ServerPlayer)
+            SplicingTableMenu.getInstance(player)?.sendData(player)
         }
 
         is MsgSplicingTableNewStaffPatternC2S -> {
-            val menu = SplicingTableMenu.getInstance(player) ?: return@queue
+            val menu = SplicingTableMenu.getInstance(player) ?: return
             val resolutionType = menu.table.drawPattern(player, pattern, index)
             MsgSplicingTableNewStaffPatternS2C(resolutionType, index).sendToPlayer(player)
         }
 
         is MsgSplicingTableSelectIndexC2S -> {
-            val menu = SplicingTableMenu.getInstance(ctx.player) ?: return@queue
+            val menu = SplicingTableMenu.getInstance(player) ?: return
             menu.table.selectIndex(
-                player = ctx.player as? ServerPlayer,
+                player = player,
                 index = index,
                 hasShiftDown = hasShiftDown,
                 isIota = isIota,
@@ -39,8 +37,8 @@ fun HexDebugMessageC2S.applyOnServer(ctx: PacketContext) = ctx.queue {
         }
 
         is MsgSplicingTableCastHexC2S -> {
-            val menu = SplicingTableMenu.getInstance(ctx.player) ?: return@queue
-            menu.table.castHex(ctx.player as? ServerPlayer)
+            val menu = SplicingTableMenu.getInstance(player) ?: return
+            menu.table.castHex(player)
         }
     }
 }

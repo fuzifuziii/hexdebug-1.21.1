@@ -5,6 +5,7 @@ import at.petrak.hexcasting.api.casting.iota.Iota
 import at.petrak.hexcasting.api.casting.iota.IotaType
 import at.petrak.hexcasting.api.casting.iota.ListIota
 import at.petrak.hexcasting.api.casting.mishaps.MishapOthersName
+import at.petrak.hexcasting.api.utils.validateIota
 import gay.`object`.hexdebug.HexDebug
 import gay.`object`.hexdebug.utils.Option
 import gay.`object`.hexdebug.utils.Option.None
@@ -50,9 +51,9 @@ open class SplicingTableData(
         undoStack,
         selection,
         viewStartIndex,
-        list = listHolder?.let { it.readIota(level) as? ListIota }?.list?.toMutableList(),
+        list = (listHolder?.readIota()?.let { validateIota(it, level) } as? ListIota)?.list?.toMutableList(),
         listWriter = listHolder?.takeIfWritable(),
-        clipboard = clipboardHolder?.readIota(level),
+        clipboard = clipboardHolder?.readIota()?.let { validateIota(it, level) },
         clipboardWriter = clipboardHolder?.takeIfWritable()
     )
 
@@ -132,7 +133,8 @@ open class SplicingTableData(
     fun isClipboardTransferSafe(value: Iota) = isClipboardTransferSafe(listOf(value))
 
     // prevent transfer if list contains someone else's truename
-    fun isClipboardTransferSafe(value: List<Iota>) = null == MishapOthersName.getTrueNameFromArgs(value, player)
+    fun isClipboardTransferSafe(value: List<Iota>) =
+        MishapOthersName.getTrueNameMishapFromArgs(level, value, player) == null
 
     companion object : SplicingTableDataConverter<SplicingTableData> {
         override fun test(view: SplicingTableClientView, selection: Selection?, viewStartIndex: Int) = true

@@ -4,10 +4,14 @@ import at.petrak.hexcasting.api.casting.eval.CastingEnvironment;
 import at.petrak.hexcasting.api.casting.iota.Iota;
 import at.petrak.hexcasting.api.casting.iota.IotaType;
 import at.petrak.hexcasting.common.lib.hex.HexIotaTypes;
+import gay.object.hexdebug.HexDebug;
 import gay.object.hexdebug.utils.ExtensionsKt;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -17,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * <br>
  * NOTE: Consumers should not construct this class themselves, as its fields may change at any time.
  * All constructors are annotated with {@link ApiStatus.Internal} to indicate this.
- * @param tag The raw iota NBT.
+ * @param tag The iota encoded by Hex Casting's typed codec.
  * @param display The formatted iota for use in tooltips. For patterns (including those nested in
  *                lists), this is the pattern's name as calculated on the server, so that per-world
  *                patterns and special handlers can be displayed with their actual names instead of
@@ -56,7 +60,7 @@ public record SplicingTableIotaClientView(
         int depth
     ) {
         this(
-            IotaType.serialize(iota),
+            encodeTag(iota, env.getWorld().registryAccess()),
             ExtensionsKt.displayWithPatternName(iota, env),
             ExtensionsKt.toHexpatternSource(iota, env),
             index,
@@ -66,15 +70,42 @@ public record SplicingTableIotaClientView(
 
     @Nullable
     public Tag getData() {
-        return tag.get(HexIotaTypes.KEY_DATA);
+        if (tag.contains("list", Tag.TAG_LIST)) return tag.get("list");
+        if (tag.contains("value")) return tag.get("value");
+        return tag;
+    }
+
+    @Nullable
+    public IotaType<?> getIotaType() {
+        var id = ResourceLocation.tryParse(tag.getString("type"));
+        return id != null ? HexIotaTypes.REGISTRY.get(id) : null;
     }
 
     @ApiStatus.Internal
     @NotNull
-    public static SplicingTableIotaClientView subIota(@NotNull CompoundTag tag) {
+    public Component decodeDisplay(@NotNull HolderLookup.Provider registries) {
+        return decodeDisplay(tag, registries);
+    }
+
+    private static Component decodeDisplay(CompoundTag tag, HolderLookup.Provider registries) {
+        return IotaType.TYPED_CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag)
+            .result().map(Iota::display).orElseGet(IotaType::brokenIota);
+    }
+
+    @ApiStatus.Internal
+    @NotNull
+    public static CompoundTag encodeTag(@NotNull Iota iota, HolderLookup.Provider registries) {
+        return (CompoundTag) IotaType.TYPED_CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), iota)
+            .resultOrPartial(error -> HexDebug.LOGGER.warn("Failed to encode an iota for the splicing table: {}", error))
+            .orElseGet(CompoundTag::new);
+    }
+
+    @ApiStatus.Internal
+    @NotNull
+    public static SplicingTableIotaClientView subIota(@NotNull CompoundTag tag, HolderLookup.Provider registries) {
         return new SplicingTableIotaClientView(
             tag,
-            IotaType.getDisplay(tag),
+            decodeDisplay(tag, registries),
             "",
             0,
             0,
